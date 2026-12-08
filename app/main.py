@@ -98,8 +98,13 @@ def dashboard_page(
         "low": sum(1 for o in all_orders if o.priority == "Low"),
     }
     return templates.TemplateResponse(
-        "dashboard.html",
-        {"request": request, "orders": orders, "stats": stats, "priority_filter": priority_filter},
+        request=request,
+        name="dashboard.html",
+        context={
+            "orders": orders,
+            "stats": stats,
+            "priority_filter": priority_filter,
+        },
     )
 
 
@@ -124,8 +129,12 @@ def order_detail_page(order_id: int, request: Request, db: Session = Depends(get
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
     has_pending = any(log.status in {"pending", "running"} for log in order.logs)
     return templates.TemplateResponse(
-        "order_detail.html",
-        {"request": request, "order": order, "has_pending_task": has_pending},
+        request=request,
+        name="order_detail.html",
+        context={
+            "order": order,
+            "has_pending_task": has_pending,
+        },
     )
 
 
