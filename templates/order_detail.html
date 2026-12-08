@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết Đơn #{{ order.order_id }}{% endblock %}
+
+{% block extra_head %}
+  {% if has_pending_task %}
+    <meta http-equiv="refresh" content="2" />
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="/" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Quay lại</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card card-panel bg-white p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="fw-bold mb-0">Đơn hàng #{{ order.order_id }}</h4>
+        {% if order.priority == 'High' %}
+          <span class="badge bg-danger fs-6">High</span>
+        {% elif order.priority == 'Medium' %}
+          <span class="badge bg-warning text-dark fs-6">Medium</span>
+        {% else %}
+          <span class="badge bg-secondary fs-6">Low</span>
+        {% endif %}
+      </div>
+      <p class="mb-2"><strong>Khách hàng:</strong> {{ order.customer_name }}</p>
+      <p class="mb-2"><strong>Ngày tạo:</strong> {{ order.created_at.strftime('%d/%m/%Y %H:%M:%S') }}</p>
+      <p class="mb-3"><strong>Mô tả:</strong><br />{{ order.product_description }}</p>
+
+      <form action="/orders/{{ order.order_id }}/status" method="POST" class="border-top pt-3">
+        <label class="form-label fw-semibold">Cập nhật trạng thái</label>
+        <div class="input-group">
+          <select name="status" class="form-select">
+            <option value="Pending" {% if order.status == 'Pending' %}selected{% endif %}>Pending</option>
+            <option value="Processing" {% if order.status == 'Processing' %}selected{% endif %}>Processing</option>
+            <option value="Completed" {% if order.status == 'Completed' %}selected{% endif %}>Completed</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Lưu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card card-panel bg-white p-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-journal-code text-primary me-2"></i>OrderLogs & Email Soạn Tự Động</h5>
+      {% if has_pending_task %}
+        <div class="alert alert-info">Đang chạy Background Task soạn email cho đơn High... Trang tự cập nhật sau 2 giây.</div>
+      {% endif %}
+
+      {% for log in order.logs %}
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-semibold">{{ log.action }}</span>
+            <div>
+              <span class="badge {% if log.status == 'completed' %}bg-success{% elif log.status == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                {{ log.status }}
+              </span>
+              {% if log.processing_time_ms %}
+                <span class="badge bg-light text-dark border">{{ log.processing_time_ms }} ms</span>
+              {% endif %}
+            </div>
+          </div>
+          {% if log.draft_email %}
+            <div class="email-preview mt-2">{{ log.draft_email }}</div>
+          {% endif %}
+          {% if log.error_message %}
+            <div class="text-danger small mt-2">Lỗi: {{ log.error_message }}</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="text-muted">Chưa có log.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
