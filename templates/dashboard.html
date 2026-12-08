@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Đơn hàng - ASM2_PTUD{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card stat-card shadow-sm p-3 bg-white">
+      <div class="text-muted small fw-semibold">TỔNG ĐƠN HÀNG</div>
+      <div class="fs-3 fw-bold text-primary mt-1">{{ stats.total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card stat-card shadow-sm p-3 bg-white border-start border-danger border-4">
+      <div class="text-muted small fw-semibold">HIGH PRIORITY</div>
+      <div class="fs-3 fw-bold text-danger mt-1">{{ stats.high }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card stat-card shadow-sm p-3 bg-white border-start border-warning border-4">
+      <div class="text-muted small fw-semibold">MEDIUM PRIORITY</div>
+      <div class="fs-3 fw-bold text-warning mt-1">{{ stats.medium }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card stat-card shadow-sm p-3 bg-white border-start border-secondary border-4">
+      <div class="text-muted small fw-semibold">LOW PRIORITY</div>
+      <div class="fs-3 fw-bold text-secondary mt-1">{{ stats.low }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card card-panel bg-white p-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Tạo đơn hàng mới</h5>
+      <form action="/orders/create" method="POST">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Tên khách hàng *</label>
+          <input type="text" name="customer_name" class="form-control" required minlength="2" placeholder="VD: Claire Gute" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Mô tả sản phẩm *</label>
+          <textarea name="product_description" class="form-control" rows="4" required minlength="3"
+            placeholder="VD: Urgent enterprise order - Cisco Smart Desk Phone..."></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Priority</label>
+          <select name="priority" class="form-select">
+            <option value="Auto" selected>Tự động phân loại bằng ML (.pkl)</option>
+            <option value="High">High (Tự soạn Email)</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Status</label>
+          <select name="status" class="form-select">
+            <option value="Pending" selected>Pending</option>
+            <option value="Processing">Processing</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Tạo & Phân loại đơn</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-panel bg-white p-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-list-check text-primary me-2"></i>Danh sách đơn hàng</h5>
+        <div class="btn-group btn-group-sm">
+          <a href="/" class="btn btn-outline-secondary {% if not priority_filter %}active{% endif %}">Tất cả</a>
+          <a href="/?priority_filter=High" class="btn btn-outline-danger {% if priority_filter == 'High' %}active{% endif %}">High</a>
+          <a href="/?priority_filter=Medium" class="btn btn-outline-warning {% if priority_filter == 'Medium' %}active{% endif %}">Medium</a>
+          <a href="/?priority_filter=Low" class="btn btn-outline-secondary {% if priority_filter == 'Low' %}active{% endif %}">Low</a>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Khách hàng</th>
+              <th>Mô tả sản phẩm</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th class="text-end">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td class="fw-bold">#{{ o.order_id }}</td>
+              <td class="fw-semibold">{{ o.customer_name }}</td>
+              <td style="max-width: 240px;" class="text-truncate" title="{{ o.product_description }}">{{ o.product_description }}</td>
+              <td>
+                {% if o.priority == 'High' %}
+                  <span class="badge bg-danger">High</span>
+                {% elif o.priority == 'Medium' %}
+                  <span class="badge bg-warning text-dark">Medium</span>
+                {% else %}
+                  <span class="badge bg-secondary">Low</span>
+                {% endif %}
+              </td>
+              <td><span class="badge bg-light text-dark border">{{ o.status }}</span></td>
+              <td class="text-end">
+                <a href="/orders/{{ o.order_id }}" class="btn btn-sm btn-outline-primary">Chi tiết / AI</a>
+                <form action="/orders/{{ o.order_id }}/delete" method="POST" class="d-inline"
+                      onsubmit="return confirm('Xóa đơn #{{ o.order_id }}?');">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
