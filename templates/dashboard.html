@@ -1,125 +1,414 @@
 {% extends "base.html" %}
-{% block title %}Quản lý Đơn hàng - ASM2_PTUD{% endblock %}
+{% block title %}Dashboard - ASM2_PTUD{% endblock %}
 
 {% block content %}
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3">
-    <div class="card stat-card shadow-sm p-3 bg-white">
-      <div class="text-muted small fw-semibold">TỔNG ĐƠN HÀNG</div>
-      <div class="fs-3 fw-bold text-primary mt-1">{{ stats.total }}</div>
-    </div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Smart Order AI Dashboard</h3>
+    <p class="text-muted mb-0">Phân loại đơn hàng, độ tin cậy đánh giá và quản lý trạng thái</p>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="card stat-card shadow-sm p-3 bg-white border-start border-danger border-4">
-      <div class="text-muted small fw-semibold">HIGH PRIORITY</div>
-      <div class="fs-3 fw-bold text-danger mt-1">{{ stats.high }}</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card stat-card shadow-sm p-3 bg-white border-start border-warning border-4">
-      <div class="text-muted small fw-semibold">MEDIUM PRIORITY</div>
-      <div class="fs-3 fw-bold text-warning mt-1">{{ stats.medium }}</div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card stat-card shadow-sm p-3 bg-white border-start border-secondary border-4">
-      <div class="text-muted small fw-semibold">LOW PRIORITY</div>
-      <div class="fs-3 fw-bold text-secondary mt-1">{{ stats.low }}</div>
-    </div>
+  <div class="d-flex gap-2">
+    <a href="/docs" class="btn btn-outline-primary btn-sm">Swagger / API Docs</a>
   </div>
 </div>
 
+<!-- Thống kê nhanh (nếu có truyền stats) -->
+{% if stats is defined and stats %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card card-panel bg-white p-3">
+      <div class="text-muted small">Tổng đơn hàng</div>
+      <div class="fs-4 fw-bold text-dark">{{ stats.total | default(0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-panel bg-white p-3">
+      <div class="text-muted small">High Priority</div>
+      <div class="fs-4 fw-bold text-danger">{{ stats.high | default(0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-panel bg-white p-3">
+      <div class="text-muted small">Medium Priority</div>
+      <div class="fs-4 fw-bold text-warning">{{ stats.medium | default(0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card card-panel bg-white p-3">
+      <div class="text-muted small">Low Priority</div>
+      <div class="fs-4 fw-bold text-secondary">{{ stats.low | default(0) }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Chỉ số mô hình -->
+{% if model_metrics is defined and model_metrics %}
+<div class="card card-panel bg-white p-3 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="fw-semibold text-primary">
+      Chỉ số mô hình đánh giá:
+      <span class="text-dark ms-1">
+        Accuracy: <strong>{{ model_metrics.accuracy if model_metrics.accuracy is defined and model_metrics.accuracy is not none else '-' }}%</strong>
+      </span>
+      {% if model_metrics.f1_macro is defined and model_metrics.f1_macro is not none %}
+      <span class="text-dark ms-3">
+        F1 Macro: <strong>{{ model_metrics.f1_macro }}%</strong>
+      </span>
+      {% elif model_metrics.f1_score is defined or model_metrics.f1 is defined %}
+      <span class="text-dark ms-3">
+        F1: <strong>{{ model_metrics.f1_score if model_metrics.f1_score is defined else model_metrics.f1 }}%</strong>
+      </span>
+      {% endif %}
+      {% if model_metrics.train_samples is defined and model_metrics.test_samples is defined and model_metrics.train_samples is not none and model_metrics.test_samples is not none %}
+      <span class="text-muted small ms-3">
+        (Train: {{ "{:,}".format(model_metrics.train_samples | int) }} · Test: {{ "{:,}".format(model_metrics.test_samples | int) }})
+      </span>
+      {% endif %}
+    </div>
+    {% if model_metrics.model_name is defined %}
+    <span class="badge bg-light text-dark border">{{ model_metrics.model_name }}</span>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Biểu đồ trực quan so sánh chỉ số mô hình & phân bổ dữ liệu -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="card card-panel bg-white p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">So sánh chỉ số mô hình (Accuracy / F1 Macro)</h6>
+        <span class="badge bg-light text-dark border">Bar Chart</span>
+      </div>
+      <div style="position: relative; height: 240px; width: 100%;">
+        <canvas id="metricsBarChart"></canvas>
+      </div>
+      <div id="metricsSummaryNote" class="text-muted small mt-2"></div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card card-panel bg-white p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">Tỷ lệ dữ liệu Train / Test</h6>
+        <span class="badge bg-light text-dark border">Dataset Split</span>
+      </div>
+      <div style="position: relative; height: 240px; width: 100%;">
+        <canvas id="splitChart"></canvas>
+      </div>
+      <div id="splitSummaryNote" class="text-muted small mt-2"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-4">
+  <!-- Form tạo đơn hàng mới -->
   <div class="col-lg-4">
     <div class="card card-panel bg-white p-4">
-      <h5 class="fw-bold mb-3"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Tạo đơn hàng mới</h5>
+      <h5 class="fw-bold mb-3">Tạo đơn hàng mới</h5>
       <form action="/orders/create" method="POST">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Tên khách hàng *</label>
-          <input type="text" name="customer_name" class="form-control" required minlength="2" placeholder="VD: Claire Gute" />
+          <label class="form-label fw-semibold">Khách hàng *</label>
+          <input type="text" name="customer_name" class="form-control" required placeholder="VD: Nguyễn Văn A" />
         </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label fw-semibold">Giá trị (Price)</label>
+            <input type="number" step="any" name="price" class="form-control" placeholder="VD: 1500000" />
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-semibold">Số lượng</label>
+            <input type="number" name="quantity" class="form-control" placeholder="VD: 2" />
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label fw-semibold">Hình thức giao</label>
+            <input type="text" name="ship_mode" class="form-control" placeholder="First Class / Standard..." />
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-semibold">Độ ưu tiên</label>
+            <select name="priority" class="form-select">
+              <option value="Auto" selected>Auto (AI + Rule)</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+        </div>
+
         <div class="mb-3">
-          <label class="form-label fw-semibold">Mô tả sản phẩm *</label>
-          <textarea name="product_description" class="form-control" rows="4" required minlength="3"
-            placeholder="VD: Urgent enterprise order - Cisco Smart Desk Phone..."></textarea>
-        </div>
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Priority</label>
-          <select name="priority" class="form-select">
-            <option value="Auto" selected>Tự động phân loại bằng ML (.pkl)</option>
-            <option value="High">High (Tự soạn Email)</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
-        </div>
-        <div class="mb-4">
-          <label class="form-label fw-semibold">Status</label>
+          <label class="form-label fw-semibold">Trạng thái ban đầu</label>
           <select name="status" class="form-select">
             <option value="Pending" selected>Pending</option>
             <option value="Processing">Processing</option>
             <option value="Completed">Completed</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Tạo & Phân loại đơn</button>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Mô tả sản phẩm / yêu cầu</label>
+          <textarea name="product_description" rows="3" class="form-control" placeholder="Có thể bỏ trống để hệ thống đánh giá theo dữ kiện thay thế..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 fw-semibold">Tạo &amp; Đánh giá đơn</button>
       </form>
     </div>
   </div>
 
+  <!-- Danh sách đơn hàng có phân trang -->
   <div class="col-lg-8">
     <div class="card card-panel bg-white p-4">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h5 class="fw-bold mb-0"><i class="bi bi-list-check text-primary me-2"></i>Danh sách đơn hàng</h5>
-        <div class="btn-group btn-group-sm">
-          <a href="/" class="btn btn-outline-secondary {% if not priority_filter %}active{% endif %}">Tất cả</a>
-          <a href="/?priority_filter=High" class="btn btn-outline-danger {% if priority_filter == 'High' %}active{% endif %}">High</a>
-          <a href="/?priority_filter=Medium" class="btn btn-outline-warning {% if priority_filter == 'Medium' %}active{% endif %}">Medium</a>
-          <a href="/?priority_filter=Low" class="btn btn-outline-secondary {% if priority_filter == 'Low' %}active{% endif %}">Low</a>
+        <div class="d-flex align-items-center gap-2">
+          <h5 class="fw-bold mb-0">Danh sách đơn hàng</h5>
+          <span class="badge bg-light text-dark border">
+            Trang {{ page | default(1) }} · {{ orders|length if orders is defined and orders else 0 }} đơn
+          </span>
+        </div>
+
+        <div class="btn-group btn-group-sm" role="group" aria-label="Filter priority">
+          <a href="/" class="btn {% if not priority_filter %}btn-dark{% else %}btn-outline-dark{% endif %}">Tất cả</a>
+          <a href="/?priority_filter=High" class="btn {% if priority_filter == 'High' %}btn-danger{% else %}btn-outline-danger{% endif %}">High</a>
+          <a href="/?priority_filter=Medium" class="btn {% if priority_filter == 'Medium' %}btn-warning{% else %}btn-outline-warning{% endif %}">Medium</a>
+          <a href="/?priority_filter=Low" class="btn {% if priority_filter == 'Low' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Low</a>
         </div>
       </div>
 
+      {% if orders is defined and orders %}
       <div class="table-responsive">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
             <tr>
-              <th>ID</th>
-              <th>Khách hàng</th>
-              <th>Mô tả sản phẩm</th>
-              <th>Priority</th>
-              <th>Status</th>
-              <th class="text-end">Thao tác</th>
+              <th>#ID</th>
+              <th>Khách hàng &amp; Mô tả</th>
+              <th>Ưu tiên</th>
+              <th>Độ tin cậy</th>
+              <th>Giá / SL</th>
+              <th>Giao hàng</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {% for o in orders %}
+            {% for item in orders %}
+            {% set has_price = item.price is defined and item.price is not none %}
+            {% set has_qty = item.quantity is defined and item.quantity is not none %}
             <tr>
-              <td class="fw-bold">#{{ o.order_id }}</td>
-              <td class="fw-semibold">{{ o.customer_name }}</td>
-              <td style="max-width: 240px;" class="text-truncate" title="{{ o.product_description }}">{{ o.product_description }}</td>
+              <td class="fw-semibold">#{{ item.order_id }}</td>
               <td>
-                {% if o.priority == 'High' %}
+                <div class="fw-semibold">{{ item.customer_name }}</div>
+                <div class="text-muted small text-truncate" style="max-width: 240px;">
+                  {{ item.product_description or '(Không có mô tả)' }}
+                </div>
+                {% if item.evaluation_reason is defined and item.evaluation_reason %}
+                <div class="text-muted small text-truncate" style="max-width: 240px;" title="{{ item.evaluation_reason }}">
+                  Lý do: {{ item.evaluation_reason }}
+                </div>
+                {% endif %}
+              </td>
+              <td>
+                {% if item.priority == 'High' %}
                   <span class="badge bg-danger">High</span>
-                {% elif o.priority == 'Medium' %}
+                {% elif item.priority == 'Medium' %}
                   <span class="badge bg-warning text-dark">Medium</span>
                 {% else %}
                   <span class="badge bg-secondary">Low</span>
                 {% endif %}
               </td>
-              <td><span class="badge bg-light text-dark border">{{ o.status }}</span></td>
-              <td class="text-end">
-                <a href="/orders/{{ o.order_id }}" class="btn btn-sm btn-outline-primary">Chi tiết / AI</a>
-                <form action="/orders/{{ o.order_id }}/delete" method="POST" class="d-inline"
-                      onsubmit="return confirm('Xóa đơn #{{ o.order_id }}?');">
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
-                </form>
+              <td>
+                {% if item.confidence is defined and item.confidence is not none %}
+                  <span class="badge bg-primary">{{ "%.1f"|format(item.confidence | float) }}%</span>
+                {% else %}
+                  <span class="text-muted small">-</span>
+                {% endif %}
+              </td>
+              <td class="small">
+                {% if has_price %}
+                  <div>Giá: {{ "{:,.0f}".format(item.price | float) }}</div>
+                {% endif %}
+                {% if has_qty %}
+                  <div>SL: {{ item.quantity }}</div>
+                {% endif %}
+                {% if not has_price and not has_qty %}
+                  <span class="text-muted">-</span>
+                {% endif %}
+              </td>
+              <td class="small">{{ item.ship_mode if item.ship_mode is defined and item.ship_mode else '-' }}</td>
+              <td>
+                <span class="badge bg-light text-dark border">{{ item.status }}</span>
+              </td>
+              <td>
+                <div class="d-flex gap-1">
+                  <a href="/orders/{{ item.order_id }}" class="btn btn-sm btn-outline-primary">Xem</a>
+                  <form action="/orders/{{ item.order_id }}/delete" method="POST" onsubmit="return confirm('Xóa đơn #{{ item.order_id }}?');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                  </form>
+                </div>
               </td>
             </tr>
-            {% else %}
-            <tr><td colspan="6" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+
+      {% set cur_page = page | default(1) %}
+      {% set can_next = has_next if has_next is defined else ((total_pages is defined and cur_page < total_pages)) %}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+        <div class="text-muted small">
+          Trang <strong>{{ cur_page }}</strong>{% if total_pages is defined and total_pages > 1 %} / {{ total_pages }}{% endif %} · Hiển thị {{ orders|length }} đơn
+        </div>
+        <div class="btn-group">
+          <a href="/?page={{ cur_page - 1 }}{% if priority_filter %}&priority_filter={{ priority_filter }}{% endif %}"
+             class="btn btn-outline-secondary btn-sm {% if cur_page <= 1 %}disabled{% endif %}">
+            &laquo; Trang trước
+          </a>
+          <a href="/?page={{ cur_page + 1 }}{% if priority_filter %}&priority_filter={{ priority_filter }}{% endif %}"
+             class="btn btn-outline-secondary btn-sm {% if not can_next %}disabled{% endif %}">
+            Trang sau &raquo;
+          </a>
+        </div>
+      </div>
+
+      {% else %}
+      <p class="text-muted mb-0">Chưa có đơn hàng nào để hiển thị.</p>
+      {% endif %}
     </div>
   </div>
 </div>
+
+{% if model_metrics is defined and model_metrics %}
+<script id="metrics-data" type="application/json">{{ model_metrics | tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    if (typeof Chart === "undefined") {
+      return;
+    }
+
+    var dataEl = document.getElementById("metrics-data");
+    var rawMetrics = {};
+    if (dataEl && dataEl.textContent) {
+      try {
+        rawMetrics = JSON.parse(dataEl.textContent);
+      } catch (e) {
+        rawMetrics = {};
+      }
+    }
+
+    function pickVal(obj, keys) {
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (obj && obj[k] !== undefined && obj[k] !== null && obj[k] !== "") {
+          return Number(obj[k]);
+        }
+      }
+      return 0;
+    }
+
+    function toPct(n) {
+      if (!isFinite(n)) {
+        return 0;
+      }
+      return n <= 1 ? Math.round(n * 10000) / 100 : Math.round(n * 100) / 100;
+    }
+
+    var acc = toPct(pickVal(rawMetrics, ["accuracy"]));
+    var f1Macro = toPct(pickVal(rawMetrics, ["f1_macro", "f1_score", "f1", "f1Score"]));
+    var precMacro = toPct(pickVal(rawMetrics, ["precision_macro", "precision"]));
+    var recMacro = toPct(pickVal(rawMetrics, ["recall_macro", "recall"]));
+
+    var labels = ["Accuracy", "F1 Macro"];
+    var values = [acc, f1Macro];
+    var colors = ["rgba(13, 110, 253, 0.78)", "rgba(111, 66, 193, 0.78)"];
+
+    if (precMacro > 0 || rawMetrics.precision_macro !== undefined || rawMetrics.precision !== undefined) {
+      labels.push("Precision");
+      values.push(precMacro);
+      colors.push("rgba(25, 135, 84, 0.78)");
+    }
+    if (recMacro > 0 || rawMetrics.recall_macro !== undefined || rawMetrics.recall !== undefined) {
+      labels.push("Recall");
+      values.push(recMacro);
+      colors.push("rgba(13, 202, 240, 0.78)");
+    }
+
+    var metricsNote = document.getElementById("metricsSummaryNote");
+    if (metricsNote) {
+      var modelLabel = rawMetrics.model_name ? rawMetrics.model_name + " · " : "";
+      metricsNote.textContent = modelLabel + "Accuracy: " + acc + "% · F1 Macro: " + f1Macro + "%";
+    }
+
+    var barCanvas = document.getElementById("metricsBarChart");
+    if (barCanvas) {
+      new Chart(barCanvas, {
+        type: "bar",
+        data: {
+          labels: labels,
+          datasets: [{
+            label: "Điểm số (%)",
+            data: values,
+            backgroundColor: colors,
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100
+            }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+    }
+
+    var trainSamples = pickVal(rawMetrics, ["train_samples"]);
+    var testSamples = pickVal(rawMetrics, ["test_samples"]);
+    var totalSamples = pickVal(rawMetrics, ["total_samples"]);
+
+    var splitNote = document.getElementById("splitSummaryNote");
+    if (splitNote) {
+      splitNote.textContent =
+        "Train: " + trainSamples.toLocaleString() +
+        " · Test: " + testSamples.toLocaleString() +
+        (totalSamples > 0 ? " · Tổng: " + totalSamples.toLocaleString() : "");
+    }
+
+    var splitCanvas = document.getElementById("splitChart");
+    if (splitCanvas) {
+      var hasSplit = (trainSamples + testSamples) > 0;
+      new Chart(splitCanvas, {
+        type: "doughnut",
+        data: {
+          labels: hasSplit ? ["Train Samples", "Test Samples"] : ["Chưa có dữ liệu"],
+          datasets: [{
+            data: hasSplit ? [trainSamples, testSamples] : [1],
+            backgroundColor: hasSplit
+              ? ["rgba(25, 135, 84, 0.82)", "rgba(13, 110, 253, 0.82)"]
+              : ["rgba(222, 226, 230, 0.85)"],
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom" }
+          }
+        }
+      });
+    }
+  })();
+</script>
+{% endif %}
 {% endblock %}

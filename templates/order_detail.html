@@ -26,8 +26,27 @@
         {% endif %}
       </div>
       <p class="mb-2"><strong>Khách hàng:</strong> {{ order.customer_name }}</p>
-      <p class="mb-2"><strong>Ngày tạo:</strong> {{ order.created_at.strftime('%d/%m/%Y %H:%M:%S') }}</p>
-      <p class="mb-3"><strong>Mô tả:</strong><br />{{ order.product_description }}</p>
+      {% if order.created_at is defined and order.created_at %}
+        <p class="mb-2"><strong>Ngày tạo:</strong> {{ order.created_at.strftime('%d/%m/%Y %H:%M:%S') }}</p>
+      {% endif %}
+      {% if order.confidence is defined and order.confidence is not none %}
+        <p class="mb-2"><strong>Độ tin cậy đánh giá đơn:</strong> <span class="badge bg-primary">{{ "%.1f"|format(order.confidence | float) }}%</span></p>
+      {% endif %}
+      {% if order.price is defined and order.price is not none %}
+        <p class="mb-2"><strong>Giá trị đơn:</strong> {{ "{:,.0f}".format(order.price | float) }}</p>
+      {% endif %}
+      {% if order.quantity is defined and order.quantity is not none %}
+        <p class="mb-2"><strong>Số lượng:</strong> {{ order.quantity }}</p>
+      {% endif %}
+      {% if order.ship_mode is defined and order.ship_mode %}
+        <p class="mb-2"><strong>Hình thức giao:</strong> {{ order.ship_mode }}</p>
+      {% endif %}
+      <p class="mb-2"><strong>Mô tả:</strong><br />{{ order.product_description }}</p>
+      {% if order.evaluation_reason is defined and order.evaluation_reason %}
+        <div class="alert alert-secondary small py-2 px-3 mb-3">
+          <strong>Lý do đánh giá:</strong> {{ order.evaluation_reason }}
+        </div>
+      {% endif %}
 
       <form action="/orders/{{ order.order_id }}/status" method="POST" class="border-top pt-3">
         <label class="form-label fw-semibold">Cập nhật trạng thái</label>
@@ -44,6 +63,82 @@
   </div>
 
   <div class="col-lg-7">
+    {% if ai_insights is defined and ai_insights %}
+    <div class="card card-panel bg-white p-4 mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-cpu text-primary me-2"></i>Phân tích AI 3 Lớp &amp; Giải Thích Quyết Định</h5>
+        <span class="badge bg-light text-dark border">Explainability</span>
+      </div>
+
+      {% if ai_insights.low_confidence_warning and ai_insights.low_confidence_warning.active %}
+      <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="alert">
+        <div>
+          <strong>Cảnh báo độ tin cậy thấp:</strong>
+          {{ ai_insights.low_confidence_warning.message }}
+        </div>
+      </div>
+      {% endif %}
+
+      {% set p_high = ai_insights.probabilities.High | default(0) %}
+      {% set p_med = ai_insights.probabilities.Medium | default(0) %}
+      {% set p_low = ai_insights.probabilities.Low | default(0) %}
+
+      <div class="mb-4">
+        <div class="fw-semibold small text-muted mb-2">Xác suất dự đoán cả 3 lớp</div>
+
+        <div class="mb-2">
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold text-danger">High</span>
+            <span class="fw-semibold">{{ p_high }}%</span>
+          </div>
+          <div class="progress">
+            <div class="progress-bar bg-danger js-prob-bar" role="progressbar" data-width="{{ p_high }}"></div>
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold text-warning">Medium</span>
+            <span class="fw-semibold">{{ p_med }}%</span>
+          </div>
+          <div class="progress">
+            <div class="progress-bar bg-warning js-prob-bar" role="progressbar" data-width="{{ p_med }}"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold text-secondary">Low</span>
+            <span class="fw-semibold">{{ p_low }}%</span>
+          </div>
+          <div class="progress">
+            <div class="progress-bar bg-secondary js-prob-bar" role="progressbar" data-width="{{ p_low }}"></div>
+          </div>
+        </div>
+      </div>
+
+      {% if ai_insights.matched_keywords %}
+      <div class="mb-3">
+        <div class="fw-semibold small text-muted mb-2">Từ khóa / tín hiệu nổi bật</div>
+        <div class="d-flex flex-wrap gap-1">
+          {% for kw in ai_insights.matched_keywords %}
+          <span class="badge bg-info text-dark">{{ kw }}</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div>
+        <div class="fw-semibold small text-muted mb-2">Lý do đánh giá chi tiết</div>
+        <ul class="mb-0 small ps-3">
+          {% for r in ai_insights.reasons %}
+          <li class="mb-1">{{ r }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="card card-panel bg-white p-4">
       <h5 class="fw-bold mb-3"><i class="bi bi-journal-code text-primary me-2"></i>OrderLogs & Email Soạn Tự Động</h5>
       {% if has_pending_task %}
@@ -58,15 +153,15 @@
               <span class="badge {% if log.status == 'completed' %}bg-success{% elif log.status == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
                 {{ log.status }}
               </span>
-              {% if log.processing_time_ms %}
+              {% if log.processing_time_ms is defined and log.processing_time_ms %}
                 <span class="badge bg-light text-dark border">{{ log.processing_time_ms }} ms</span>
               {% endif %}
             </div>
           </div>
-          {% if log.draft_email %}
+          {% if log.draft_email is defined and log.draft_email %}
             <div class="email-preview mt-2">{{ log.draft_email }}</div>
           {% endif %}
-          {% if log.error_message %}
+          {% if log.error_message is defined and log.error_message %}
             <div class="text-danger small mt-2">Lỗi: {{ log.error_message }}</div>
           {% endif %}
         </div>
@@ -76,4 +171,15 @@
     </div>
   </div>
 </div>
+
+<script>
+  (function () {
+    var bars = document.querySelectorAll(".js-prob-bar");
+    for (var i = 0; i < bars.length; i++) {
+      var raw = Number(bars[i].getAttribute("data-width"));
+      var pct = isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+      bars[i].style.width = pct + "%";
+    }
+  })();
+</script>
 {% endblock %}

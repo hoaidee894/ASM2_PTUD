@@ -1,0 +1,13 @@
+{
+  "model_name": "TF-IDF + LogisticRegression",
+  "total_samples": 51290,
+  "train_samples": 41032,
+  "test_samples": 10258,
+  "accuracy": 45.34,
+  "f1_macro": 40.23,
+  "classes": [
+    "High",
+    "Low",
+    "Medium"
+  ]
+}

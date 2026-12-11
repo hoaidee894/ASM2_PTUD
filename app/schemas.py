@@ -1,19 +1,38 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
-class OrderCreate(BaseModel):
-    customer_name: str = Field(..., min_length=2, max_length=120)
-    product_description: str = Field(..., min_length=3, max_length=2000)
-    priority: str | None = Field(default=None)
-    status: str = Field(default="Pending", max_length=30)
+class OrderBase(BaseModel):
+    customer_name: str
+    product_description: str = ""
+    priority: str = "Medium"
+    status: str = "Pending"
+    price: float | None = None
+    quantity: int | None = None
+    ship_mode: str | None = None
+
+
+class OrderCreate(OrderBase):
+    pass
 
 
 class OrderUpdate(BaseModel):
-    customer_name: str | None = Field(default=None, min_length=2, max_length=120)
-    product_description: str | None = Field(default=None, min_length=3, max_length=2000)
+    customer_name: str | None = None
+    product_description: str | None = None
     priority: str | None = None
     status: str | None = None
+    price: float | None = None
+    quantity: int | None = None
+    ship_mode: str | None = None
+
+
+class OrderRead(OrderBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    order_id: int
+    confidence: float | None = None
+    evaluation_reason: str | None = None
+    created_at: datetime
 
 
 class OrderLogRead(BaseModel):
@@ -22,20 +41,8 @@ class OrderLogRead(BaseModel):
     id: int
     order_id: int
     action: str
-    draft_email: str | None
+    draft_email: str | None = None
     status: str
-    error_message: str | None
+    error_message: str | None = None
     processing_time_ms: int
     created_at: datetime
-
-
-class OrderRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    order_id: int
-    customer_name: str
-    product_description: str
-    priority: str
-    status: str
-    created_at: datetime
-    logs: list[OrderLogRead] = []
